@@ -71,10 +71,12 @@ jobs:
           python -m pip install -U pip build
           python -m build
 
+      # Test PyPI rejects files it already has, so skip them to let a failed release be re-run.
       - name: Publish distribution to Test PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           repository-url: https://test.pypi.org/legacy/
+          skip-existing: true
 
       - name: Publish distribution to PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
