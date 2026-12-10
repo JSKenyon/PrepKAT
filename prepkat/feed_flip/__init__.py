@@ -22,7 +22,8 @@ def _validate_columns(main_table: pt.table, columns: list[str]) -> None:
         ValueError: If any column is missing from the main table or does not
             have two or four correlations.
     """
-    missing_columns = [col for col in columns if col not in main_table.colnames()]
+    present_colnames = main_table.colnames()
+    missing_columns = [col for col in columns if col not in present_colnames]
     if missing_columns:
         raise ValueError(f"Columns missing from measurement set: {', '.join(missing_columns)}.")
 
@@ -58,68 +59,65 @@ def _feed_flip(
         )] = ["DATA", "WEIGHT_SPECTRUM", "FLAG"]
 ):
     
-    main_table = pt.table(str(ms_path), readonly=False, ack=False)
-    n_row = main_table.nrows()
+    with pt.table(str(ms_path), readonly=False, ack=False) as main_table:
+        n_row = main_table.nrows()
 
-    # Check every column before flipping any, so that a bad request cannot
-    # leave the measurement set partly flipped.
-    _validate_columns(main_table, columns)
+        # Check every column before flipping any, so that a bad request cannot
+        # leave the measurement set partly flipped.
+        _validate_columns(main_table, columns)
 
-    for col in columns:
+        for col in columns:
 
-        col_keywords = main_table.getcolkeywords(col)
+            col_keywords = main_table.getcolkeywords(col)
 
-        if col_keywords.get(FLIP_KEYWORD, False):
-            print(
-                f"[bold yellow] Column {col} has already been flipped - "
-                f"skipping.[/bold yellow]")
-            continue  # The column has already been flipped.
+            if col_keywords.get(FLIP_KEYWORD, False):
+                print(
+                    f"[bold yellow] Column {col} has already been flipped - "
+                    f"skipping.[/bold yellow]")
+                continue  # The column has already been flipped.
 
-        exemplar_row = main_table.getcol(col, nrow=1)
+            exemplar_row = main_table.getcol(col, nrow=1)
 
-        col_shape = (n_row, *exemplar_row.shape[1:])
-        col_dtype = exemplar_row.dtype
+            col_shape = (n_row, *exemplar_row.shape[1:])
+            col_dtype = exemplar_row.dtype
 
-        chunk_n_row = 10000
-        chunk = np.empty((chunk_n_row, *col_shape[1:]), dtype=col_dtype)
+            chunk_n_row = 10000
+            chunk = np.empty((chunk_n_row, *col_shape[1:]), dtype=col_dtype)
 
-        desc = f"[cyan]Flipping {col}:[/cyan]"
+            desc = f"[cyan]Flipping {col}:[/cyan]"
 
-        for start_row in track(range(0, n_row, chunk_n_row), description=desc):
+            for start_row in track(range(0, n_row, chunk_n_row), description=desc):
             
-            sel = slice(0, min(n_row - start_row, chunk_n_row))
+                sel = slice(0, min(n_row - start_row, chunk_n_row))
 
-            main_table.getcolnp(
-                col,
-                chunk[sel],
-                startrow=start_row,
-                nrow=sel.stop
+                main_table.getcolnp(
+                    col,
+                    chunk[sel],
+                    startrow=start_row,
+                    nrow=sel.stop
+                )
+
+                apply_flip(chunk[sel])
+
+                main_table.putcol(
+                    col,
+                    chunk[sel],
+                    startrow=start_row,
+                    nrow=sel.stop
+                )
+
+            main_table.putcolkeyword(col, FLIP_KEYWORD, True)
+
+            print(
+                f"[bold green]Successfully flipped column: {col}.[/bold green]"
             )
 
-            apply_flip(chunk[sel])
-
-            main_table.putcol(
-                col,
-                chunk[sel],
-                startrow=start_row,
-                nrow=sel.stop
-            )
-
-        main_table.putcolkeyword(col, FLIP_KEYWORD, True)
-
-        print(
-            f"[bold green]Successfully flipped column: {col}.[/bold green]"
-        )
-
-    main_table.close()
-    
     # Update FEED subtable.
-    feed_table = pt.table(f"{str(ms_path)}::FEED", readonly=False, ack=False)
-    receptor_angles = feed_table.getcol("RECEPTOR_ANGLE")
-    receptor_angles[:] = 0  # Zero the receptor angles.
-    feed_table.putcol("RECEPTOR_ANGLE", receptor_angles)
-    feed_table.putcolkeyword("RECEPTOR_ANGLE", FLIP_KEYWORD, True)
-    feed_table.close()
+    with pt.table(f"{str(ms_path)}::FEED", readonly=False, ack=False) as feed_table:
+        receptor_angles = feed_table.getcol("RECEPTOR_ANGLE")
+        receptor_angles[:] = 0  # Zero the receptor angles.
+        feed_table.putcol("RECEPTOR_ANGLE", receptor_angles)
+        feed_table.putcolkeyword("RECEPTOR_ANGLE", FLIP_KEYWORD, True)
 
 
 @njit(cache=True, nogil=True)
