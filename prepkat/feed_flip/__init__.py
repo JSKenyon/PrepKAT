@@ -99,7 +99,7 @@ def _feed_flip(
     main_table.close()
 
     # Update FEED subtable.
-    feed_table = pt.table(f"{ms_path!s}::FEED", readonly=False, ack=False)
+    feed_table = pt.table(f"{ms_path}::FEED", readonly=False, ack=False)
     receptor_angles = feed_table.getcol("RECEPTOR_ANGLE")
     receptor_angles[:] = 0  # Zero the receptor angles.
     feed_table.putcol("RECEPTOR_ANGLE", receptor_angles)
