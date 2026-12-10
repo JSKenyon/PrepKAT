@@ -82,7 +82,7 @@ def _feed_flip(
         # Typer gives each call its own list; a None default would hide these columns from --help.
     ] = ["DATA", "WEIGHT_SPECTRUM", "FLAG"],  # noqa: B006
 ) -> None:
-
+    """Swap the X and Y feeds of a measurement set in place."""
     with pt.table(str(ms_path), readonly=False, ack=False) as main_table:
         n_row = main_table.nrows()
 
