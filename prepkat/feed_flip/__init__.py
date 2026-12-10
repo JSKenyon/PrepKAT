@@ -1,11 +1,12 @@
-import typer
 from pathlib import Path
 from typing import Annotated, List, Optional
-import pyrap.tables as pt
+
 import numpy as np
+import pyrap.tables as pt
+import typer
+from numba import njit
 from rich import print
 from rich.progress import track
-from numba import njit
 
 FLIP_KEYWORD = "PREPKAT_FEED_FLIP"
 
@@ -43,20 +44,20 @@ def _feed_flip(
             dir_okay=True,
             writable=True,
             readable=True,
-            resolve_path=True
-        )
+            resolve_path=True,
+        ),
     ],
     columns: Annotated[
-        Optional[List[str]],
+        list[str] | None,
         typer.Option(
             "--column",
             help=(
-                "Column to which the feed flip should be applied. Can be "
-                "specified multiple times."
-            )
-        )] = ["DATA", "WEIGHT_SPECTRUM", "FLAG"]
+                "Column to which the feed flip should be applied. Can be specified multiple times."
+            ),
+        ),
+    ] = ["DATA", "WEIGHT_SPECTRUM", "FLAG"],
 ):
-    
+
     main_table = pt.table(str(ms_path), readonly=False, ack=False)
     n_row = main_table.nrows()
 
@@ -65,13 +66,10 @@ def _feed_flip(
     _validate_columns(main_table, columns)
 
     for col in columns:
-
         col_keywords = main_table.getcolkeywords(col)
 
         if col_keywords.get(FLIP_KEYWORD, False):
-            print(
-                f"[bold yellow] Column {col} has already been flipped - "
-                f"skipping.[/bold yellow]")
+            print(f"[bold yellow] Column {col} has already been flipped - skipping.[/bold yellow]")
             continue  # The column has already been flipped.
 
         exemplar_row = main_table.getcol(col, nrow=1)
@@ -85,35 +83,22 @@ def _feed_flip(
         desc = f"[cyan]Flipping {col}:[/cyan]"
 
         for start_row in track(range(0, n_row, chunk_n_row), description=desc):
-            
             sel = slice(0, min(n_row - start_row, chunk_n_row))
 
-            main_table.getcolnp(
-                col,
-                chunk[sel],
-                startrow=start_row,
-                nrow=sel.stop
-            )
+            main_table.getcolnp(col, chunk[sel], startrow=start_row, nrow=sel.stop)
 
             apply_flip(chunk[sel])
 
-            main_table.putcol(
-                col,
-                chunk[sel],
-                startrow=start_row,
-                nrow=sel.stop
-            )
+            main_table.putcol(col, chunk[sel], startrow=start_row, nrow=sel.stop)
 
         main_table.putcolkeyword(col, FLIP_KEYWORD, True)
 
-        print(
-            f"[bold green]Successfully flipped column: {col}.[/bold green]"
-        )
+        print(f"[bold green]Successfully flipped column: {col}.[/bold green]")
 
     main_table.close()
-    
+
     # Update FEED subtable.
-    feed_table = pt.table(f"{str(ms_path)}::FEED", readonly=False, ack=False)
+    feed_table = pt.table(f"{ms_path!s}::FEED", readonly=False, ack=False)
     receptor_angles = feed_table.getcol("RECEPTOR_ANGLE")
     receptor_angles[:] = 0  # Zero the receptor angles.
     feed_table.putcol("RECEPTOR_ANGLE", receptor_angles)
