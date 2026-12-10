@@ -18,6 +18,11 @@ dependencies = [
 [project.scripts]
 katflip = "prepkat.main:feed_flip"
 
+[dependency-groups]
+dev = [
+    "pytest>=7.3.1,<=9.0.3",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
