@@ -53,8 +53,11 @@ def _feed_flip(
         col_shape = (n_row, *exemplar_row.shape[1:])
         col_dtype = exemplar_row.dtype
         
-        if col_shape[-1] != 4:
-            raise ValueError("Four correlation data required for feed flip.")
+        if col_shape[-1] not in (2, 4):
+            raise ValueError(
+                f"Feed flip requires two or four correlations, but column {col} "
+                f"has {col_shape[-1]}."
+            )
 
         chunk_n_row = 10000
         chunk = np.empty((chunk_n_row, *col_shape[1:]), dtype=col_dtype)
@@ -100,13 +103,22 @@ def _feed_flip(
 
 @njit(cache=True, nogil=True)
 def apply_flip(chunk):
+    """Swap the X and Y feeds of a chunk of column data in place.
 
-    chunk = chunk.reshape(-1, 4)
+    Swapping the feeds reverses the correlation axis, which takes
+    (XX, XY, YX, YY) to (YY, YX, XY, XX) and (XX, YY) to (YY, XX).
 
+    Args:
+        chunk: C-contiguous array whose last axis holds two or four
+            correlations.
+    """
+
+    n_corr = chunk.shape[-1]
+    chunk = chunk.reshape(-1, n_corr)
+
+    # Swap pairs in place rather than assign a reversed view, for which numba
+    # copies every row and runs an order of magnitude slower.
     for i in range(chunk.shape[0]):
         ele = chunk[i]
-        xx, xy, yx, yy = ele
-        ele[0] = yy
-        ele[1] = yx
-        ele[2] = xy
-        ele[3] = xx
+        for j in range(n_corr // 2):
+            ele[j], ele[-1 - j] = ele[-1 - j], ele[j]
