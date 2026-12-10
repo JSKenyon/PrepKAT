@@ -35,6 +35,29 @@ def _validate_columns(main_table: pt.table, columns: list[str]) -> None:
             )
 
 
+@njit(cache=True, nogil=True)
+def apply_flip(chunk: np.ndarray) -> None:
+    """Swap the X and Y feeds of a chunk of column data in place.
+
+    Swapping the feeds reverses the correlation axis, which takes
+    (XX, XY, YX, YY) to (YY, YX, XY, XX) and (XX, YY) to (YY, XX).
+
+    Args:
+        chunk: C-contiguous array whose last axis holds two or four
+            correlations.
+    """
+
+    n_corr = chunk.shape[-1]
+    chunk = chunk.reshape(-1, n_corr)
+
+    # Swap pairs in place rather than assign a reversed view, for which numba
+    # copies every row and runs an order of magnitude slower.
+    for i in range(chunk.shape[0]):
+        ele = chunk[i]
+        for j in range(n_corr // 2):
+            ele[j], ele[-1 - j] = ele[-1 - j], ele[j]
+
+
 def _feed_flip(
     ms_path: Annotated[
         Path,
@@ -105,26 +128,3 @@ def _feed_flip(
         receptor_angles[:] = 0  # Zero the receptor angles.
         feed_table.putcol("RECEPTOR_ANGLE", receptor_angles)
         feed_table.putcolkeyword("RECEPTOR_ANGLE", FLIP_KEYWORD, True)
-
-
-@njit(cache=True, nogil=True)
-def apply_flip(chunk: np.ndarray) -> None:
-    """Swap the X and Y feeds of a chunk of column data in place.
-
-    Swapping the feeds reverses the correlation axis, which takes
-    (XX, XY, YX, YY) to (YY, YX, XY, XX) and (XX, YY) to (YY, XX).
-
-    Args:
-        chunk: C-contiguous array whose last axis holds two or four
-            correlations.
-    """
-
-    n_corr = chunk.shape[-1]
-    chunk = chunk.reshape(-1, n_corr)
-
-    # Swap pairs in place rather than assign a reversed view, for which numba
-    # copies every row and runs an order of magnitude slower.
-    for i in range(chunk.shape[0]):
-        ele = chunk[i]
-        for j in range(n_corr // 2):
-            ele[j], ele[-1 - j] = ele[-1 - j], ele[j]
