@@ -11,7 +11,6 @@ requires-python = ">=3.10,<3.13"
 dependencies = [
     "numba>=0.61.0",
     "python-casacore>=3.6.1",
-    "tbump>=6.10.0,<=6.11.0",
     "typer>=0.15.1",
 ]
 
@@ -21,6 +20,7 @@ katflip = "prepkat.main:feed_flip"
 [dependency-groups]
 dev = [
     "pytest>=7.3.1,<=9.0.3",
+    "tbump>=6.10.0,<=6.11.0",
 ]
 
 [build-system]
