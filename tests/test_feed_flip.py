@@ -1,20 +1,38 @@
+from contextlib import AbstractContextManager
+from pathlib import Path
+
 import numpy as np
 import pytest
 
-from prepkat.feed_flip import _validate_columns, apply_flip
+from prepkat.feed_flip import _feed_flip, _validate_columns, apply_flip
 
+N_ROW = 3
 N_CHAN = 5
 
 
-class FakeTable:
-    """Stand-in for a casacore table that knows only the cell shape of each column.
+class FakeTable(AbstractContextManager):
+    """Stand-in for a casacore table that knows only its row count and column cell shapes.
+
+    Like a casacore table, it closes when its with block exits.
 
     Args:
         cell_shapes: Shape of one row of each column, keyed by column name.
+
+    Attributes:
+        closed: Whether the table has been closed.
     """
 
     def __init__(self, cell_shapes: dict[str, tuple[int, ...]]) -> None:
         self._cell_shapes = cell_shapes
+        self.closed = False
+
+    def __exit__(self, *exc_info: object) -> None:
+        """Record that the table has been closed."""
+        self.closed = True
+
+    def nrows(self) -> int:
+        """Return the number of rows."""
+        return N_ROW
 
     def colnames(self) -> list[str]:
         """Return the names of the columns."""
@@ -64,6 +82,20 @@ def test_validate_columns_accepts_supported_correlation_count(n_corr: int) -> No
     main_table = FakeTable({"DATA": (N_CHAN, n_corr)})
 
     _validate_columns(main_table, ["DATA"])
+
+
+def test_feed_flip_closes_main_table_when_validation_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Check that the feed flip closes the main table when it rejects a missing column."""
+    main_table = FakeTable({"DATA": (N_CHAN, 4)})
+    monkeypatch.setattr("prepkat.feed_flip.pt.table", lambda *args, **kwargs: main_table)
+
+    with pytest.raises(ValueError, match="Columns missing"):
+        _feed_flip(tmp_path, ["DATA", "MISSING"])
+
+    assert main_table.closed
 
 
 @pytest.mark.parametrize(
