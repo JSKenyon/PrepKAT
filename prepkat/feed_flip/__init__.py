@@ -1,7 +1,6 @@
 import typer
 from pathlib import Path
-from typing_extensions import Annotated
-from typing import List, Optional
+from typing import Annotated, List, Optional
 import pyrap.tables as pt
 import numpy as np
 from rich import print
