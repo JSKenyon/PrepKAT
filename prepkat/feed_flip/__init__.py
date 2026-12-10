@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Annotated, List, Optional
+from typing import Annotated
 
 import numpy as np
 import pyrap.tables as pt
@@ -48,15 +48,16 @@ def _feed_flip(
         ),
     ],
     columns: Annotated[
-        list[str] | None,
+        list[str],
         typer.Option(
             "--column",
             help=(
                 "Column to which the feed flip should be applied. Can be specified multiple times."
             ),
         ),
-    ] = ["DATA", "WEIGHT_SPECTRUM", "FLAG"],
-):
+        # Typer gives each call its own list; a None default would hide these columns from --help.
+    ] = ["DATA", "WEIGHT_SPECTRUM", "FLAG"],  # noqa: B006
+) -> None:
 
     main_table = pt.table(str(ms_path), readonly=False, ack=False)
     n_row = main_table.nrows()
@@ -107,7 +108,7 @@ def _feed_flip(
 
 
 @njit(cache=True, nogil=True)
-def apply_flip(chunk):
+def apply_flip(chunk: np.ndarray) -> None:
     """Swap the X and Y feeds of a chunk of column data in place.
 
     Swapping the feeds reverses the correlation axis, which takes
