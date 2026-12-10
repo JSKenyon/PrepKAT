@@ -52,6 +52,11 @@ jobs:
     runs-on: ubuntu-latest
     # Run only on a tag push, such as the one tbump makes.
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags')
+    # Trusted publishing to PyPI and Test PyPI needs an OIDC token. Scopes this block
+    # leaves out get no access, so the checkout's contents: read must be listed.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -60,8 +65,6 @@ jobs:
 
       - name: Checkout source
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
 
       - name: Build distributions
         run: |
@@ -71,26 +74,17 @@ jobs:
       - name: Publish distribution to Test PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
-          user: __token__
-          password: ${{ secrets.TEST_PYPI }}
           repository-url: https://test.pypi.org/legacy/
-        continue-on-error: true
 
       - name: Publish distribution to PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
-        with:
-          user: __token__
-          password: ${{ secrets.PYPI }}
 
   release:
     needs: [deploy]
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags')
     # The repository's default token is read-only, and creating a release needs write access.
     permissions:
       contents: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
       - name: Release
         uses: softprops/action-gh-release@v3.0.5
