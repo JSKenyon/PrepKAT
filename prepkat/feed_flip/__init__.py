@@ -10,6 +10,29 @@ from numba import njit
 FLIP_KEYWORD = "PREPKAT_FEED_FLIP"
 
 
+def _validate_columns(main_table: pt.table, columns: list[str]) -> None:
+    """Check that every column exists and has two or four correlations.
+
+    Args:
+        main_table: Main table of the measurement set.
+        columns: Names of the columns to flip.
+
+    Raises:
+        ValueError: If any column is missing from the main table or does not
+            have two or four correlations.
+    """
+    missing_columns = [col for col in columns if col not in main_table.colnames()]
+    if missing_columns:
+        raise ValueError(f"Columns missing from measurement set: {', '.join(missing_columns)}.")
+
+    for col in columns:
+        n_corr = main_table.getcol(col, nrow=1).shape[-1]
+        if n_corr not in (2, 4):
+            raise ValueError(
+                f"Feed flip requires two or four correlations, but column {col} has {n_corr}."
+            )
+
+
 def _feed_flip(
     ms_path: Annotated[
         Path,
@@ -37,6 +60,10 @@ def _feed_flip(
     main_table = pt.table(str(ms_path), readonly=False, ack=False)
     n_row = main_table.nrows()
 
+    # Check every column before flipping any, so that a bad request cannot
+    # leave the measurement set partly flipped.
+    _validate_columns(main_table, columns)
+
     for col in columns:
 
         col_keywords = main_table.getcolkeywords(col)
@@ -51,12 +78,6 @@ def _feed_flip(
 
         col_shape = (n_row, *exemplar_row.shape[1:])
         col_dtype = exemplar_row.dtype
-        
-        if col_shape[-1] not in (2, 4):
-            raise ValueError(
-                f"Feed flip requires two or four correlations, but column {col} "
-                f"has {col_shape[-1]}."
-            )
 
         chunk_n_row = 10000
         chunk = np.empty((chunk_n_row, *col_shape[1:]), dtype=col_dtype)
