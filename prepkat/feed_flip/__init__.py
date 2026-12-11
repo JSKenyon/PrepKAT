@@ -10,6 +10,9 @@ from rich.progress import track
 
 FLIP_KEYWORD = "PREPKAT_FEED_FLIP"
 
+# Rows read and written at a time, which bounds memory use on large measurement sets.
+CHUNK_N_ROW = 10000
+
 
 def _validate_columns(main_table: pt.table, columns: list[str]) -> None:
     """Check that every column exists and has two or four correlations.
@@ -104,13 +107,12 @@ def _feed_flip(
             col_shape = (n_row, *exemplar_row.shape[1:])
             col_dtype = exemplar_row.dtype
 
-            chunk_n_row = 10000
-            chunk = np.empty((chunk_n_row, *col_shape[1:]), dtype=col_dtype)
+            chunk = np.empty((CHUNK_N_ROW, *col_shape[1:]), dtype=col_dtype)
 
             desc = f"[cyan]Flipping {col}:[/cyan]"
 
-            for start_row in track(range(0, n_row, chunk_n_row), description=desc):
-                sel = slice(0, min(n_row - start_row, chunk_n_row))
+            for start_row in track(range(0, n_row, CHUNK_N_ROW), description=desc):
+                sel = slice(0, min(n_row - start_row, CHUNK_N_ROW))
 
                 main_table.getcolnp(col, chunk[sel], startrow=start_row, nrow=sel.stop)
 

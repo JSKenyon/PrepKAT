@@ -112,5 +112,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Generated notes list the pull requests merged since the previous release.
       - name: Release
         uses: softprops/action-gh-release@v3.0.5
+        with:
+          generate_release_notes: true
