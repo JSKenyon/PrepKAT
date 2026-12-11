@@ -1,6 +1,6 @@
 [project]
 name = "prepkat"
-version = "0.0.0"
+version = "0.0.1"
 description = "A repository of useful routines for preparing MeerKAT data for processing."
 authors = [
     {name = "Jonathan Kenyon",email = "jonathan.simon.kenyon@gmail.com"}
