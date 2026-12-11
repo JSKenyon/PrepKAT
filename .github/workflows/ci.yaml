@@ -9,6 +9,8 @@ on:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    # Lint pull requests only. Releases don't wait for this job, so a tag push gains nothing.
+    if: github.event_name == 'pull_request'
 
     steps:
       - name: Set up Python
