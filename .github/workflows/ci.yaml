@@ -98,11 +98,13 @@ jobs:
           python -m build
 
       # Test PyPI rejects files it already has, so skip them to let a failed release be re-run.
+      # Sign for PyPI only: the action leaves signatures in dist/, and a second signing fails.
       - name: Publish distribution to Test PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           repository-url: https://test.pypi.org/legacy/
           skip-existing: true
+          attestations: false
 
       - name: Publish distribution to PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
