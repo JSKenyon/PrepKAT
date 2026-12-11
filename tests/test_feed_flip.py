@@ -2,9 +2,10 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 
 import numpy as np
+import pyrap.tables as pt
 import pytest
 
-from prepkat.feed_flip import _feed_flip, _validate_columns, apply_flip
+from prepkat.feed_flip import CHUNK_N_ROW, _feed_flip, _validate_columns, apply_flip
 
 N_ROW = 3
 N_CHAN = 5
@@ -98,6 +99,69 @@ def test_feed_flip_closes_main_table_when_validation_fails(
     assert main_table.closed
 
 
+@pytest.fixture
+def visibilities() -> np.ndarray:
+    """Return four-correlation visibilities that span two chunks, with every value distinct."""
+    n_row = CHUNK_N_ROW + 1
+    return np.arange(n_row * N_CHAN * 4, dtype=np.complex64).reshape(n_row, N_CHAN, 4)
+
+
+@pytest.fixture
+def ms_path(tmp_path: Path, visibilities: np.ndarray) -> Path:
+    """Return the path to a measurement set holding the visibilities and nonzero receptor angles."""
+    ms_path = tmp_path / "test.ms"
+    data_desc = pt.maketabdesc(
+        pt.makearrcoldesc("DATA", 0j, shape=list(visibilities.shape[1:]), valuetype="complex")
+    )
+    with pt.default_ms(str(ms_path), data_desc) as main_table:
+        main_table.addrows(len(visibilities))
+        main_table.putcol("DATA", visibilities)
+
+    # Two feeds, each with an X and a Y receptor.
+    with pt.table(f"{ms_path}::FEED", readonly=False, ack=False) as feed_table:
+        feed_table.addrows(2)
+        feed_table.putcol("RECEPTOR_ANGLE", np.ones((2, 2)))
+
+    return ms_path
+
+
+def test_feed_flip_reverses_correlations_across_chunks(
+    ms_path: Path,
+    visibilities: np.ndarray,
+) -> None:
+    """Check that the feed flip reverses the correlations of every row, past the first chunk too."""
+    _feed_flip(ms_path, ["DATA"])
+
+    with pt.table(str(ms_path), ack=False) as main_table:
+        flipped_visibilities = main_table.getcol("DATA")
+
+    np.testing.assert_array_equal(flipped_visibilities, visibilities[..., ::-1])
+
+
+def test_feed_flip_skips_flipped_column_on_rerun(
+    ms_path: Path,
+    visibilities: np.ndarray,
+) -> None:
+    """Check that a second feed flip skips the flipped column rather than flipping it back."""
+    _feed_flip(ms_path, ["DATA"])
+    _feed_flip(ms_path, ["DATA"])
+
+    with pt.table(str(ms_path), ack=False) as main_table:
+        flipped_visibilities = main_table.getcol("DATA")
+
+    np.testing.assert_array_equal(flipped_visibilities, visibilities[..., ::-1])
+
+
+def test_feed_flip_zeroes_receptor_angles(ms_path: Path) -> None:
+    """Check that the feed flip zeroes the receptor angles in the FEED subtable."""
+    _feed_flip(ms_path, ["DATA"])
+
+    with pt.table(f"{ms_path}::FEED", ack=False) as feed_table:
+        receptor_angles = feed_table.getcol("RECEPTOR_ANGLE")
+
+    np.testing.assert_array_equal(receptor_angles, 0)
+
+
 @pytest.mark.parametrize(
     ("correlations", "flipped_correlations"),
     [
@@ -111,10 +175,10 @@ def test_apply_flip_reorders_correlations(
     flipped_correlations: tuple[str, ...],
 ) -> None:
     """Check that swapping the feeds puts every correlation in its expected position."""
-    n_row, n_chan, n_corr = 3, 5, len(correlations)
+    n_row, n_corr = 3, len(correlations)
 
     # Give every element a distinct value, so that any misplaced value fails the comparison.
-    chunk = np.arange(n_row * n_chan * n_corr, dtype=np.complex64).reshape(n_row, n_chan, n_corr)
+    chunk = np.arange(n_row * N_CHAN * n_corr, dtype=np.complex64).reshape(n_row, N_CHAN, n_corr)
 
     # Fancy indexing returns a copy, so the expected values survive the in-place flip.
     flipped_order = [correlations.index(label) for label in flipped_correlations]
