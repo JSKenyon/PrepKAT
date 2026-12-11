@@ -18,7 +18,7 @@ The project uses `uv` for environment and dependency management, with `hatchling
 
 CI ([.github/workflows/ci.yaml](.github/workflows/ci.yaml)) runs the tests and the pre-commit hooks on every pull request.
 
-Releases use `tbump <version>`, which updates the version in `pyproject.toml` and `tbump.toml`, commits, and pushes a `v<version>` tag. Any pushed `v*` tag makes CI, once the tests pass, publish to Test PyPI and then PyPI (trusted publishing, no secrets) and create a GitHub release, and a PyPI release cannot be undone.
+Releases use `tbump <version>`, which updates the version in `pyproject.toml` and `tbump.toml`, commits, and pushes a `v<version>` tag. Any pushed `v*` tag makes CI, once the tests pass, publish to Test PyPI and then PyPI (trusted publishing, no secrets) and create a GitHub release with generated notes, and a PyPI release cannot be undone.
 
 ## Architecture
 
@@ -33,7 +33,7 @@ Flips the feeds of a measurement set in place by reversing the correlation axis 
 Key implementation details:
 - Operates on `casacore` tables via `pyrap.tables` (from `python-casacore`), opened read-write directly on disk in `with` blocks so they are closed on error — this mutates the measurement set in place, there is no dry-run mode.
 - `_validate_columns` checks every requested column before any is flipped: each must exist and have two or four correlations. A bad request raises `ValueError` and leaves the measurement set untouched.
-- Processes each target column in fixed-size row chunks (`chunk_n_row = 10000`) to bound memory usage on large measurement sets, using `getcolnp`/`putcol` for in-place chunked read/write.
+- Processes each target column in fixed-size row chunks (`CHUNK_N_ROW`, 10000 rows) to bound memory usage on large measurement sets, using `getcolnp`/`putcol` for in-place chunked read/write.
 - The numba-jitted `apply_flip` does the actual correlation swap in place, and relies on `_validate_columns` for the correlation count.
 - Idempotency is tracked via a custom table keyword, `PREPKAT_FEED_FLIP`, set on each flipped column (and on `RECEPTOR_ANGLE`) after a successful flip. Re-running on an already-flipped column is a no-op (skipped with a warning) rather than double-flipping.
 - Progress is reported per-column via `rich.progress.track`.
@@ -42,4 +42,4 @@ Accepted limitations, which suit MeerKAT data:
 - A column's shape is read from its first row; MeerKAT measurement sets have a single spectral window.
 - A run interrupted mid-column leaves that column partly flipped and without its keyword, so a rerun flips the finished rows back.
 
-The tests in [tests/test_feed_flip.py](tests/test_feed_flip.py) run without measurement sets, using a `FakeTable` stand-in for the casacore table.
+The tests in [tests/test_feed_flip.py](tests/test_feed_flip.py) check validation against a `FakeTable` stand-in for the casacore table, and the flip itself on a small measurement set built with `pt.default_ms` in `tmp_path`. That measurement set has `CHUNK_N_ROW + 1` rows, so the flip crosses a chunk boundary.
